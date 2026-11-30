@@ -3,6 +3,7 @@ package access
 import (
 	"fmt"
 	"math/rand"
+	"strings"
 	"testing"
 
 	"github.com/usareur-af/goatcore/ops/goat-zenoh-portal/internal/peername"
@@ -11,15 +12,18 @@ import (
 func TestMatchLongestKeyInSetAgreesWithMatchLongestKey(t *testing.T) {
 	keys := []string{"", "ada", "ada-smith", "sam", "sam-baxter", "sam-baxter-1", "x", "a-b-c", "zz-"}
 	set := map[string]struct{}{}
+	maxLen := 0
 	for _, k := range keys {
 		if k != "" {
 			set[k] = struct{}{}
+			maxLen = max(maxLen, len(k))
 		}
 	}
 	names := []string{
 		"", "peer-", "peer--", "ada-smith-site", "peer-ada-smith-galaxy-2000-01-01",
 		"peer-ada-galaxy", "peer-ada", "peer-adam-galaxy", "peer-sam-baxter-1-site",
 		"peer-sam-baxter-10-site", "peer-x-", "peer-a-b-c-d", "peer-zz--q", "machine-sam-baxter",
+		"peer-sam-baxter-1-" + strings.Repeat("-", 10000), "peer-" + strings.Repeat("a-", 10000),
 	}
 	rng := rand.New(rand.NewSource(1))
 	alphabet := []string{"a", "b", "c", "-", "ada", "sam", "baxter", "1", "smith", "x", "z"}
@@ -32,7 +36,7 @@ func TestMatchLongestKeyInSetAgreesWithMatchLongestKey(t *testing.T) {
 	}
 	for _, n := range names {
 		want := peername.MatchLongestKey(n, keys)
-		if got := matchLongestKeyInSet(n, set); got != want {
+		if got := matchLongestKeyInSet(n, set, maxLen); got != want {
 			t.Fatalf("matchLongestKeyInSet(%q) = %q, want %q", n, got, want)
 		}
 	}

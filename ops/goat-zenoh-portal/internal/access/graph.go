@@ -733,9 +733,11 @@ func Assemble(s Sources) *Graph {
 		peerHandles = append(peerHandles, alias)
 	}
 	peerHandleSet := make(map[string]struct{}, len(peerHandles))
+	maxPeerHandleLen := 0
 	for _, h := range peerHandles {
 		if h != "" {
 			peerHandleSet[h] = struct{}{}
+			maxPeerHandleLen = max(maxPeerHandleLen, len(h))
 		}
 	}
 	for _, p := range s.Peers {
@@ -766,7 +768,7 @@ func Assemble(s Sources) *Graph {
 				g.Nodes[vid] = vn
 			}
 		}
-		if h := matchLongestKeyInSet(p.Name, peerHandleSet); h != "" {
+		if h := matchLongestKeyInSet(p.Name, peerHandleSet, maxPeerHandleLen); h != "" {
 			if pid, ok := g.HandleIndex[h]; ok {
 				g.Edges = append(g.Edges, Edge{
 					From: mid, To: pid, Kind: EdgeOnMesh, Layer: "mesh",
@@ -892,8 +894,9 @@ func aliasBase(alias string) string {
 // internal/peername (generated from ops/identity/peer-name-grammar.yaml). This
 // is the deterministic person↔peer custody link
 // (docs/design/peer-identity-resolution.md, Option B): peer.user_id is empty by
-// NetBird design under setup-key enrollment, so the name IS the link. Shared by
-// the /api/access/peer resolver and the graph's person↔peer attribution.
+// NetBird design under setup-key enrollment, so the name IS the link. Used by
+// the /api/access/peer resolver; the graph's person↔peer attribution applies
+// the same rule over a handle set (matchLongestKeyInSet).
 func MatchPeerHandle(peerName string, roster []RosterEntry) string {
 	handles := make([]string, 0, len(roster))
 	for _, m := range roster {
@@ -904,14 +907,16 @@ func MatchPeerHandle(peerName string, roster []RosterEntry) string {
 
 // matchLongestKeyInSet returns what peername.MatchLongestKey returns for the
 // set's members as candidates, by looking up each separator-terminated prefix
-// of the name instead of scanning every candidate per peer.
-func matchLongestKeyInSet(name string, keys map[string]struct{}) string {
+// of the name instead of scanning every candidate per peer. maxKeyLen is the
+// longest key in the set; longer prefixes cannot match, so a long peer name
+// costs no more than the longest handle.
+func matchLongestKeyInSet(name string, keys map[string]struct{}, maxKeyLen int) string {
 	rest, ok := peername.Rest(name)
 	if !ok {
 		return ""
 	}
 	best := ""
-	for i := 1; i < len(rest); i++ {
+	for i := 1; i < len(rest) && i <= maxKeyLen; i++ {
 		if !strings.HasPrefix(rest[i:], peername.Sep) {
 			continue
 		}
